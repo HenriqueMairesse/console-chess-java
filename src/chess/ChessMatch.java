@@ -16,6 +16,8 @@ public class ChessMatch {
     private int turn;
     private boolean check;
     private boolean checkMate;
+    private boolean staleMate;
+    private StaleMateType staleMateBy;
     private ChessPiece enPassantVulnerable;
     private ChessPiece promoted;
 
@@ -43,6 +45,14 @@ public class ChessMatch {
 
     public boolean getCheckMate() {
         return checkMate;
+    }
+
+    public boolean getStaleMate() {
+        return this.staleMate;
+    }
+
+    public StaleMateType getStaleMateBy() {
+        return this.staleMateBy;
     }
 
     public ChessPiece getEnPassantVulnerable() {
@@ -96,6 +106,10 @@ public class ChessMatch {
         if (testCheckMate(opponent(currentPlayer))) {
             checkMate = true;
         } else {
+            staleMateBy = testStaleMate(currentPlayer);
+            if (staleMateBy != null) {
+                staleMate = true;
+            }
             nextTurn();
         }
 
@@ -256,6 +270,45 @@ public class ChessMatch {
             }
         }
         throw new IllegalStateException("There is no " + color + " king on the board");
+    }
+
+    private StaleMateType testStaleMate(Color color) {
+        List<Piece> list = piecesOnTheBoard.stream().filter(x -> ((ChessPiece)x).getColor() == color).toList();
+        List<Piece> opponent = piecesOnTheBoard.stream().filter(x -> ((ChessPiece)x).getColor() == opponent(color)).toList();
+
+        // Check for insufficient material
+        List<Piece> listWithoutKings = list.stream().filter(p -> !(p instanceof King)).toList();
+        List<Piece> opponentWithoutKings = opponent.stream().filter(p -> !(p instanceof King)).toList();
+        if (listWithoutKings.size() <= 1 && opponentWithoutKings.size() <= 1) {
+
+            // King-King
+            if (listWithoutKings.isEmpty() && opponentWithoutKings.isEmpty()) return StaleMateType.INSUFFICIENTMATERIAL;
+
+            // King-King & Knight / King-King & Bishop / King & Knight-King & Knight
+            if (listWithoutKings.isEmpty()) {
+                if (opponentWithoutKings.getFirst() instanceof Bishop || opponentWithoutKings.getFirst() instanceof Knight) return StaleMateType.INSUFFICIENTMATERIAL;
+            } else if (opponentWithoutKings.isEmpty()) {
+                if (listWithoutKings.getFirst() instanceof Bishop || listWithoutKings.getFirst() instanceof Knight) return StaleMateType.INSUFFICIENTMATERIAL;
+            } else {
+                if ((listWithoutKings instanceof Bishop || listWithoutKings instanceof Knight)
+                    && (opponentWithoutKings instanceof Bishop || opponentWithoutKings instanceof Knight)) return StaleMateType.INSUFFICIENTMATERIAL;
+            }
+
+        }
+
+        // Check for stalemate
+        if (testCheck(color)) return null;
+        for (Piece p : list) {
+            boolean[][] mat = p.possibleMoves();
+            for (int i = 0; i < mat.length; i++) {
+                for (int j = 0; j < mat[0].length; j++) {
+                    if (mat[i][j]) {
+                        return null;
+                    }
+                }
+            }
+        }
+        return StaleMateType.STALEMATE;
     }
 
     private boolean testCheck(Color color) {
